@@ -1,4 +1,9 @@
-import type { AgentMcpServer, EnvironmentId, McpServerConfig } from "@t3tools/contracts";
+import {
+  suggestMcpServerName,
+  type AgentMcpServer,
+  type EnvironmentId,
+  type McpServerConfig,
+} from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -34,9 +39,11 @@ import {
 } from "./mcpServerForm.logic";
 
 type Mode =
-  | { readonly kind: "add" }
+  | { readonly kind: "add"; readonly grafana?: "oss" | "cloud" }
   | { readonly kind: "edit"; readonly name: string; readonly config: McpServerConfig }
   | { readonly kind: "import"; readonly name: string; readonly server: AgentMcpServer };
+
+type DialogMode = Mode | { readonly kind: "connect-grafana" };
 
 /** Adding, editing and importing an environment's MCP servers, which every agent there gets. */
 export function useMcpServerDialog(options: {
@@ -46,10 +53,13 @@ export function useMcpServerDialog(options: {
   /** After a server is added, by hand or from an agent's config. */
   readonly onAdded?: (name: string, config: McpServerConfig) => void;
 }) {
-  const [session, setSession] = useState<{ readonly mode: Mode; readonly id: number } | null>(null);
+  const [session, setSession] = useState<{
+    readonly mode: DialogMode;
+    readonly id: number;
+  } | null>(null);
   // Never reset, so a save that finishes late can't match a dialog opened after it.
   const sessions = useRef(0);
-  const open = (mode: Mode) => setSession({ mode, id: ++sessions.current });
+  const open = (mode: DialogMode) => setSession({ mode, id: ++sessions.current });
   const dialog = (
     <Dialog
       open={session !== null}
@@ -58,7 +68,28 @@ export function useMcpServerDialog(options: {
       }}
     >
       <DialogPopup className="max-w-xl">
-        {session === null ? null : (
+        {session === null ? null : session.mode.kind === "connect-grafana" ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>
+                <T>Connect Grafana</T>
+              </DialogTitle>
+              <DialogDescription>
+                <T>Choose where your Grafana instance runs.</T>
+              </DialogDescription>
+            </DialogHeader>
+            <DialogPanel>
+              <div className="grid gap-2">
+                <Button variant="outline" onClick={() => open({ kind: "add", grafana: "oss" })}>
+                  <T>Self-hosted Grafana</T>
+                </Button>
+                <Button variant="outline" onClick={() => open({ kind: "add", grafana: "cloud" })}>
+                  <T>Grafana Cloud</T>
+                </Button>
+              </div>
+            </DialogPanel>
+          </>
+        ) : (
           <McpServerForm
             key={session.id}
             mode={session.mode}
@@ -74,16 +105,23 @@ export function useMcpServerDialog(options: {
   );
   return {
     add: () => open({ kind: "add" }),
+    grafana: () => open({ kind: "connect-grafana" }),
     edit: (name: string, config: McpServerConfig) => open({ kind: "edit", name, config }),
     importServer: (server: AgentMcpServer, name: string) => open({ kind: "import", name, server }),
     dialog,
   };
 }
 
-function initialDraft(mode: Mode): McpServerDraft {
+function initialDraft(mode: Mode, names: ReadonlySet<string>): McpServerDraft {
   switch (mode.kind) {
     case "add":
-      return draftOf("");
+      return mode.grafana === undefined
+        ? draftOf("")
+        : draftOf(suggestMcpServerName(`grafana-${mode.grafana}`, names), {
+            type: "http",
+            url: mode.grafana === "cloud" ? "https://mcp.grafana.com/mcp" : "",
+            headers: [],
+          });
     case "edit":
       return draftOf(mode.name, mode.config.transport);
     case "import":
@@ -109,7 +147,7 @@ function McpServerForm({
   const formId = useId();
   const save = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
   const signOut = useAtomCommand(serverEnvironment.mcpGatewaySignOut, { reportFailure: false });
-  const [draft, setDraft] = useState(() => initialDraft(mode));
+  const [draft, setDraft] = useState(() => initialDraft(mode, names));
   const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -164,18 +202,29 @@ function McpServerForm({
   };
 
   const http = draft.kind === "http";
+  const grafana = mode.kind === "add" ? mode.grafana : undefined;
   return (
     <>
       <DialogHeader>
         <DialogTitle>
-          {mode.kind === "add"
-            ? gt`Add an MCP server`
-            : mode.kind === "edit"
-              ? gt`Edit ${{ server: mode.name }}`
-              : gt`Add ${{ server: mode.name }} to T3 Code`}
+          {grafana === "oss" ? (
+            <T>Connect self-hosted Grafana</T>
+          ) : grafana === "cloud" ? (
+            <T>Connect Grafana Cloud</T>
+          ) : mode.kind === "add" ? (
+            gt`Add an MCP server`
+          ) : mode.kind === "edit" ? (
+            gt`Edit ${{ server: mode.name }}`
+          ) : (
+            gt`Add ${{ server: mode.name }} to T3 Code`
+          )}
         </DialogTitle>
         <DialogDescription>
-          {mode.kind === "import" ? (
+          {grafana === "oss" ? (
+            <T>Enter the URL of the MCP server you run for Grafana.</T>
+          ) : grafana === "cloud" ? (
+            <T>After adding the server, sign in to Grafana in your browser.</T>
+          ) : mode.kind === "import" ? (
             <T>Every agent gets it from T3 Code. The agent's own config stays as it is.</T>
           ) : (
             <T>Every agent in this environment gets it.</T>
@@ -202,7 +251,7 @@ function McpServerForm({
               onChange={(event) => update({ name: event.target.value })}
             />
           </Field>
-          {mode.kind === "add" ? (
+          {mode.kind === "add" && grafana === undefined ? (
             <ToggleGroup
               aria-label={gt`How T3 Code reaches it`}
               value={[draft.kind]}

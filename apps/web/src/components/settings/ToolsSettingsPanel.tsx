@@ -136,10 +136,15 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
         headerAction={
           canManage ? (
             <EditControl lockedReason={addLockedReason} disabledReason={editDisabledReason}>
-              <Button size="sm" variant="outline" disabled={!canEdit} onClick={servers.add}>
-                <PlusIcon aria-hidden />
-                <T>Add server</T>
-              </Button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button size="sm" variant="outline" disabled={!canEdit} onClick={servers.grafana}>
+                  <T>Connect Grafana</T>
+                </Button>
+                <Button size="sm" variant="outline" disabled={!canEdit} onClick={servers.add}>
+                  <PlusIcon aria-hidden />
+                  <T>Add server</T>
+                </Button>
+              </div>
             </EditControl>
           ) : null
         }
