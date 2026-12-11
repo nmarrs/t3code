@@ -58,14 +58,16 @@ function WelcomeRouteView() {
   const openNewThread = useNewThreadHandler();
   if (waitingForCatalog) return null;
   if (environmentId === null || !isWelcomeRoute || dismissed) return <NoProjectsHero />;
+  const regularWelcome = !reviewProjects && !resumeAgents && setupInstanceId === undefined;
   return (
     // Plain first-run setup only: a shortcut into one part of setup goes straight there.
-    <DesktopSignInStep enabled={!reviewProjects && !resumeAgents && setupInstanceId === undefined}>
+    <DesktopSignInStep enabled={regularWelcome}>
       <WelcomePage
         key={environmentId}
         environmentId={environmentId}
         reviewProjects={reviewProjects}
         setupInstanceId={setupForEnvironment}
+        offerGrafana={regularWelcome}
         onDone={async (projectRef) => {
           setDismissed(true);
           if (projectRef !== undefined) {

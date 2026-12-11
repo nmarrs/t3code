@@ -25,7 +25,13 @@ Codex on another device shows a code instead: copy it, then enter it on the page
 - **Desktop CLI**: Click **Add to PATH** if the `t3` command isn't yet on your shell `PATH`.
 - **From a chat**: When an agent is not installed or not signed in, its banner offers **Set up**, which opens this page with that agent's setup started.
 
-Projects and the phone open once one agent is ready. Click **Start** then, or **Start without an agent** to enter the app immediately.
+Projects, Grafana, and the phone open once one agent is ready. Click **Start** then, or **Start without an agent** to enter the app immediately.
+
+## Grafana
+
+Select **Connect Grafana** to add self-hosted Grafana or Grafana Cloud. If MCP gateway is off,
+you can opt in for the environment when you add the server. You can skip this step and
+[connect Grafana later in Tools](./tools.md#connect-grafana).
 
 ## Phone
 

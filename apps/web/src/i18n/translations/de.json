@@ -1,4 +1,13 @@
 {
+  "aac91c0e32aa533e": "Grafana",
+  "74c4efe3ef475532": "Connect self-hosted Grafana or Grafana Cloud to your agents.",
+  "63df00e96bb046c8": "Skip for now",
+  "0a1f543f77708d2f": "Self-hosted Grafana added.",
+  "d6af72eafe746721": "Grafana Cloud connected.",
+  "cbcf3febde8473d0": "Sign in to let your agents use Grafana Cloud.",
+  "aef2c74c785d506a": "Sign in to Grafana Cloud",
+  "3f1a2d118447d4b5": "Enable MCP gateway for this environment",
+  "bbe7b194ac3441dc": "When you add this server, T3 Code will route agents' HTTP MCP connections in this environment through the gateway.",
   "58340a699c9ec941": "Nebenchat",
   "80b5e637e4e2b99b": "Kommentare müssen an einer Zeile innerhalb des Diffs verankert sein.",
   "ee478f4526b4ca8f": "Thread",

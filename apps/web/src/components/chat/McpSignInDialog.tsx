@@ -1,9 +1,13 @@
-import { T, useGT } from "gt-react";
+import type { EnvironmentId } from "@t3tools/contracts";
+import { T, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { ensureLocalApi } from "../../localApi";
+import { formatEnvironmentQueryError } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -27,6 +31,35 @@ type SignIn =
   | { readonly phase: "ready" | "finishing"; readonly url: string }
   | { readonly phase: "failed"; readonly url: string | null; readonly message: string };
 
+/** Sign in to a server managed by the environment's MCP gateway. */
+export function useEnvironmentMcpSignInDialog(
+  environmentId: EnvironmentId,
+  server: string,
+  onSignedIn?: () => void,
+) {
+  const m = useMessages();
+  const start = useAtomCommand(serverEnvironment.mcpGatewaySignInStart, { reportFailure: false });
+  const complete = useAtomCommand(serverEnvironment.mcpGatewaySignInComplete, {
+    reportFailure: false,
+  });
+  return useMcpSignInDialog({
+    server,
+    onSignedIn,
+    start: async () => {
+      const result = await start({ environmentId, input: { server } });
+      return result._tag === "Failure"
+        ? { ok: false, message: formatEnvironmentQueryError(result.cause, m) }
+        : { ok: true, value: result.value.authorizationUrl };
+    },
+    complete: async (callbackUrl) => {
+      const result = await complete({ environmentId, input: { server, callbackUrl } });
+      return result._tag === "Failure"
+        ? { ok: false, message: formatEnvironmentQueryError(result.cause, m) }
+        : { ok: true, value: result.value };
+    },
+  });
+}
+
 /**
  * The paste-back sign-in for an MCP server: the user approves in a browser, then pastes the
  * address it lands on, which is often a localhost page on another machine. Callers decide who
@@ -36,6 +69,7 @@ export function useMcpSignInDialog(options: {
   readonly server: string;
   readonly start: () => Promise<McpSignInStep<string | null>>;
   readonly complete: (callbackUrl: string) => Promise<McpSignInStep<unknown>>;
+  readonly onSignedIn?: (() => void) | undefined;
 }) {
   const { server } = options;
   const gt = useGT();
@@ -52,6 +86,7 @@ export function useMcpSignInDialog(options: {
   };
   const done = () => {
     close();
+    options.onSignedIn?.();
     toastManager.add({ type: "success", title: gt`Signed in to ${{ server }}` });
   };
   const begin = async () => {

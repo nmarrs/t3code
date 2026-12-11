@@ -38,8 +38,10 @@ import {
   type McpVariableDraft,
 } from "./mcpServerForm.logic";
 
+export type GrafanaDeployment = "oss" | "cloud";
+
 type Mode =
-  | { readonly kind: "add"; readonly grafana?: "oss" | "cloud" }
+  | { readonly kind: "add"; readonly grafana?: GrafanaDeployment }
   | { readonly kind: "edit"; readonly name: string; readonly config: McpServerConfig }
   | { readonly kind: "import"; readonly name: string; readonly server: AgentMcpServer };
 
@@ -51,7 +53,13 @@ export function useMcpServerDialog(options: {
   /** The environment's server names. */
   readonly names: ReadonlySet<string>;
   /** After a server is added, by hand or from an agent's config. */
-  readonly onAdded?: (name: string, config: McpServerConfig) => void;
+  readonly onAdded?: (
+    name: string,
+    config: McpServerConfig,
+    grafana: GrafanaDeployment | undefined,
+  ) => void;
+  /** Onboarding offers an environment-wide gateway opt-in when it is off. */
+  readonly requireGatewayOptIn?: boolean;
 }) {
   const [session, setSession] = useState<{
     readonly mode: DialogMode;
@@ -95,6 +103,7 @@ export function useMcpServerDialog(options: {
             mode={session.mode}
             environmentId={options.environmentId}
             names={options.names}
+            requireGatewayOptIn={options.requireGatewayOptIn === true}
             {...(options.onAdded === undefined ? {} : { onAdded: options.onAdded })}
             // A save that finishes after this dialog was replaced leaves the new one open.
             onClose={() => setSession((current) => (current?.id === session.id ? null : current))}
@@ -133,13 +142,19 @@ function McpServerForm({
   mode,
   environmentId,
   names,
+  requireGatewayOptIn,
   onAdded,
   onClose,
 }: {
   readonly mode: Mode;
   readonly environmentId: EnvironmentId;
   readonly names: ReadonlySet<string>;
-  readonly onAdded?: (name: string, config: McpServerConfig) => void;
+  readonly requireGatewayOptIn: boolean;
+  readonly onAdded?: (
+    name: string,
+    config: McpServerConfig,
+    grafana: GrafanaDeployment | undefined,
+  ) => void;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
@@ -149,6 +164,7 @@ function McpServerForm({
   const signOut = useAtomCommand(serverEnvironment.mcpGatewaySignOut, { reportFailure: false });
   const [draft, setDraft] = useState(() => initialDraft(mode, names));
   const [attempted, setAttempted] = useState(false);
+  const [gatewayOptIn, setGatewayOptIn] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const taken = new Set([...names].filter((name) => mode.kind !== "edit" || name !== mode.name));
@@ -157,6 +173,9 @@ function McpServerForm({
   const [removed, setRemoved] = useState(false);
   if (!removed && mode.kind === "edit" && !names.has(mode.name)) setRemoved(true);
   const problem = attempted ? draftProblem(draft, taken) : undefined;
+  const grafana = mode.kind === "add" ? mode.grafana : undefined;
+  const askForGateway = grafana !== undefined && requireGatewayOptIn;
+  const canSave = !saving && !removed && (!askForGateway || gatewayOptIn);
 
   const update = (patch: Partial<McpServerDraft>) =>
     setDraft((current) => ({ ...current, ...patch }));
@@ -169,7 +188,7 @@ function McpServerForm({
 
   const submit = async () => {
     setAttempted(true);
-    if (removed || draftProblem(draft, taken) !== undefined) return;
+    if (!canSave || draftProblem(draft, taken) !== undefined) return;
     const name = draft.name.trim();
     const config = configOf(draft, mode.kind === "edit" ? mode.config : undefined);
     setSaving(true);
@@ -186,7 +205,13 @@ function McpServerForm({
         ? signedOut
         : await save({
             environmentId,
-            input: { patch: { mcpServers: { [name]: config } } },
+            input: {
+              patch: {
+                // Commit the opt-in with the server. Cancel and validation errors leave both alone.
+                ...(askForGateway ? { mcpGatewayEnabled: true } : {}),
+                mcpServers: { [name]: config },
+              },
+            },
           });
     setSaving(false);
     if (result._tag === "Failure") {
@@ -194,7 +219,7 @@ function McpServerForm({
       return;
     }
     onClose();
-    if (mode.kind !== "edit") onAdded?.(name, config);
+    if (mode.kind !== "edit") onAdded?.(name, config, grafana);
     toastManager.add({
       type: "success",
       title: mode.kind === "edit" ? gt`Saved ${{ server: name }}` : gt`Added ${{ server: name }}`,
@@ -202,7 +227,6 @@ function McpServerForm({
   };
 
   const http = draft.kind === "http";
-  const grafana = mode.kind === "add" ? mode.grafana : undefined;
   return (
     <>
       <DialogHeader>
@@ -251,6 +275,24 @@ function McpServerForm({
             void submit();
           }}
         >
+          {askForGateway ? (
+            <div className="grid gap-1.5">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <Checkbox
+                  checked={gatewayOptIn}
+                  onCheckedChange={setGatewayOptIn}
+                  aria-describedby={`${formId}-gateway`}
+                />
+                <T>Enable MCP gateway for this environment</T>
+              </label>
+              <p id={`${formId}-gateway`} className="text-xs text-muted-foreground">
+                <T>
+                  When you add this server, T3 Code will route agents' HTTP MCP connections in this
+                  environment through the gateway.
+                </T>
+              </p>
+            </div>
+          ) : null}
           <Field label={<T>Name</T>} problem={problem?.field === "name" ? problem : undefined}>
             <Input
               value={draft.name}
@@ -480,7 +522,7 @@ function McpServerForm({
         <Button variant="outline" onClick={onClose}>
           <T>Cancel</T>
         </Button>
-        <Button type="submit" form={formId} disabled={saving || removed} aria-busy={saving}>
+        <Button type="submit" form={formId} disabled={!canSave} aria-busy={saving}>
           {mode.kind === "edit" ? <T>Save</T> : <T>Add server</T>}
         </Button>
       </DialogFooter>
