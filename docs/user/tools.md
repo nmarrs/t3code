@@ -16,6 +16,21 @@ files. A server that signs in with OAuth needs signing in again in T3 Code.
 If the file isn't valid JSON or holds a value T3 Code can't read, T3 Code runs on default settings
 until the file is fixed. The server log says what it couldn't read.
 
+## Connect Grafana
+
+If **Tools** is missing from Settings, enable **Settings → Labs → MCP gateway**. Then open
+**Settings → Tools → Connect Grafana** and choose where you use Grafana.
+
+- **Self-hosted Grafana.** Run the [Grafana MCP server](https://github.com/grafana/mcp-grafana)
+  with Streamable HTTP. Enter the MCP endpoint (typically ending in `/mcp`) as seen from your
+  T3 Code environment. If the MCP server requires a caller token, add an `Authorization` header
+  with the value `Bearer <token>` and mark it **Secret**. Then add the server.
+- **Grafana Cloud.** Enable **Settings → Labs → MCP gateway**, choose **Grafana Cloud**, and select
+  **Continue to sign-in**. Open the sign-in page and choose your stack in your browser. See the
+  [Grafana Cloud MCP docs](https://grafana.com/docs/grafana-cloud/ai-tools/mcp-servers/cloud-mcp/)
+  for stack requirements. If T3 Code asks for the callback address, paste in the address from
+  your browser after signing in and select **Finish sign-in**.
+
 ## MCP servers
 
 Servers go under `mcpServers`, keyed by name. A name starts with a lowercase letter and uses only

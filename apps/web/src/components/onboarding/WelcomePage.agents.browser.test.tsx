@@ -3,6 +3,7 @@ import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthProvidersManageScope,
+  AuthSettingsWriteScope,
   AuthTerminalOperateScope,
   EnvironmentId,
   ProviderDriverKind,
@@ -26,6 +27,7 @@ const state = vi.hoisted(() => ({
   session: null as unknown,
   providers: null as unknown,
   config: null as unknown,
+  settings: null as unknown,
   installs: new Map<string, unknown>(),
   auths: new Map<string, unknown>(),
   refreshProviders: vi.fn(),
@@ -40,6 +42,7 @@ const state = vi.hoisted(() => ({
   writeTerminal: vi.fn(),
   closeTerminal: vi.fn(),
   openExternal: vi.fn(),
+  updateSettings: vi.fn(),
 }));
 
 vi.mock(import("@t3tools/client-runtime/state/session"), async (original) => {
@@ -85,6 +88,8 @@ vi.mock(import("../../state/server"), async (original) => {
       ...actual.serverEnvironment,
       providersValueAtom: (() => state.providers) as never,
       configValueAtom: (() => state.config) as never,
+      settingsValueAtom: (() => state.settings) as never,
+      updateSettings: "updateSettings" as never,
       providerInstallState: ((target: Target) =>
         liveAtom(state.installs, target.input.instanceId)) as never,
       providerAuthState: ((target: Target) =>
@@ -242,6 +247,7 @@ function setup(
       AuthOrchestrationReadScope,
       AuthOrchestrationOperateScope,
       AuthProvidersManageScope,
+      AuthSettingsWriteScope,
       AuthTerminalOperateScope,
     ],
     auth: {
@@ -259,6 +265,7 @@ function setup(
     keybindings: [],
     settings: { providerInstances, projectSettingsOverrides: {} },
   }).pipe(Atom.keepAlive);
+  state.settings = Atom.make({ mcpGatewayEnabled: false, mcpServers: {} }).pipe(Atom.keepAlive);
   state.installs.clear();
   state.auths.clear();
   const ok = AsyncResult.success(undefined);
@@ -272,6 +279,7 @@ function setup(
     state.openTerminal,
     state.writeTerminal,
     state.closeTerminal,
+    state.updateSettings,
   ]) {
     command.mockReset().mockResolvedValue(ok);
   }
@@ -297,13 +305,64 @@ function signInsStartWith(interactions: Record<string, Partial<ProviderAuthState
   );
 }
 
-async function mountWelcome() {
+async function mountWelcome(offerObservability = false) {
   return render(
     <RegistryContext.Provider value={appAtomRegistry}>
-      <WelcomePage environmentId={primaryId} onDone={() => {}} />
+      <WelcomePage
+        environmentId={primaryId}
+        offerObservability={offerObservability}
+        onDone={() => {}}
+      />
     </RegistryContext.Provider>,
   );
 }
+
+it("only enables the MCP gateway with explicit consent when the Grafana server is saved", async () => {
+  setup([agent("codex", "Codex")]);
+  await using screen = await mountWelcome(true);
+  const connect = screen.getByRole("button", { name: "Connect observability tools", exact: true });
+  const chooser = screen.getByRole("dialog", { name: "Connect observability tools", exact: true });
+  await connect.click();
+  await expect
+    .element(chooser.getByRole("heading", { name: "Grafana", exact: true }))
+    .toBeVisible();
+  await expect
+    .element(chooser.getByRole("button", { name: "Grafana Cloud", exact: true }))
+    .toBeVisible();
+  await chooser.getByRole("button", { name: "Grafana Cloud", exact: true }).click();
+  await screen.getByRole("button", { name: "Back", exact: true }).click();
+  await chooser.getByRole("button", { name: "Self-hosted Grafana", exact: true }).click();
+  const server = screen.getByRole("textbox", { name: "MCP server URL", exact: true });
+  const optIn = screen.getByRole("checkbox", { name: "Enable MCP gateway for this environment" });
+  const addServer = screen.getByRole("button", { name: "Add Grafana", exact: true });
+  await server.fill("https://mcp.example.com/mcp");
+  await expect.element(addServer).toBeDisabled();
+  await optIn.click();
+  await screen.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(state.updateSettings).not.toHaveBeenCalled();
+
+  await connect.click();
+  await chooser.getByRole("button", { name: "Self-hosted Grafana", exact: true }).click();
+  await expect.element(optIn).not.toBeChecked();
+  await server.fill("https://mcp.example.com/mcp");
+  await optIn.click();
+  await addServer.click();
+  await expect.element(screen.getByText("Self-hosted Grafana added.")).toBeInTheDocument();
+  expect(state.updateSettings).toHaveBeenCalledExactlyOnceWith({
+    environmentId: primaryId,
+    input: {
+      patch: {
+        mcpGatewayEnabled: true,
+        mcpServers: {
+          "grafana-oss": {
+            enabled: true,
+            transport: { type: "http", url: "https://mcp.example.com/mcp", headers: [] },
+          },
+        },
+      },
+    },
+  });
+});
 
 const claudeBrowser = (acceptsCallback: boolean): Partial<ProviderAuthState> => ({
   methods: [

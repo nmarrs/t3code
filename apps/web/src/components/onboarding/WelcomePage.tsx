@@ -21,10 +21,12 @@ import {
   AuthProvidersManageScope,
   AuthRelayReadScope,
   AuthRelayWriteScope,
+  AuthSettingsWriteScope,
   AuthTerminalOperateScope,
   CommandId,
   AuthOrchestrationOperateScope,
   isManagedDriverAllowed,
+  isManagedSettingPath,
   ProviderDriverKind,
   ThreadId,
   withProviderUsageAccess,
@@ -107,8 +109,10 @@ import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { getProviderSummary } from "../settings/providerStatus";
 import { AddProviderInstanceDialog } from "../settings/AddProviderInstanceDialog";
+import { useMcpServerDialog, type GrafanaDeployment } from "../settings/McpServerDialog";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
+import { useEnvironmentMcpSignInDialog } from "../chat/McpSignInDialog";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import {
   AgentRowLayout,
@@ -142,11 +146,13 @@ const SCAN_LIMIT_MESSAGE = msg(
 export function WelcomePage({
   environmentId,
   onDone,
+  offerObservability = false,
   reviewProjects = false,
   setupInstanceId,
 }: {
   readonly environmentId: EnvironmentId;
   readonly onDone: (projectRef?: ScopedProjectRef) => void | Promise<void>;
+  readonly offerObservability?: boolean;
   readonly reviewProjects?: boolean;
   // An agent to start setting up on arrival, such as from a chat banner's Set up button.
   readonly setupInstanceId?: ProviderInstanceId | undefined;
@@ -336,6 +342,9 @@ export function WelcomePage({
                 )}
               </div>
             ) : null}
+            {agentReady && offerObservability ? (
+              <WelcomeObservabilitySection environmentId={environmentId} disabled={isImporting} />
+            ) : null}
             {projectsOpen && showPhone ? <PhoneSection environmentId={environmentId} /> : null}
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
               {projectsOpen ? (
@@ -473,6 +482,108 @@ function WelcomeSection({
       </div>
       <div className="min-w-0">{children}</div>
     </section>
+  );
+}
+
+function WelcomeObservabilitySection({
+  environmentId,
+  disabled,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly disabled: boolean;
+}) {
+  const gt = useGT();
+  const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const canManage = useAtomValue(
+    serverEnvironment.mcpGatewaySignInStart.permissionAtom(environmentId),
+  );
+  const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const policy = useManagedPolicy(environmentId);
+  const [skipped, setSkipped] = useState(false);
+  const [added, setAdded] = useState<{
+    readonly name: string;
+    readonly deployment: GrafanaDeployment;
+  } | null>(null);
+  const requireGatewayOptIn = settings?.mcpGatewayEnabled !== true;
+  const servers = useMcpServerDialog({
+    environmentId,
+    names: new Set(Object.keys(settings?.mcpServers ?? {})),
+    requireGatewayOptIn,
+    onAdded: (name, _config, deployment) => {
+      if (deployment !== undefined) setAdded({ name, deployment });
+    },
+  });
+  if (
+    skipped ||
+    settings === null ||
+    !canManage ||
+    !canWriteSettings ||
+    policy?.lockedSettings.includes("mcpServers") ||
+    (requireGatewayOptIn && isManagedSettingPath(policy, "mcpGatewayEnabled"))
+  ) {
+    return null;
+  }
+
+  return (
+    <WelcomeSection title={gt`Observability`}>
+      {added === null ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 py-1">
+          <p className="text-sm text-muted-foreground">
+            <T>Give agents metrics, logs, and traces.</T>
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <InlineButton tone="muted" disabled={disabled} onClick={() => setSkipped(true)}>
+              <T>Skip for now</T>
+            </InlineButton>
+            <Button variant="outline" size="xs" disabled={disabled} onClick={servers.observability}>
+              <T>Connect observability tools</T>
+            </Button>
+          </div>
+        </div>
+      ) : added.deployment === "oss" ? (
+        <p role="status" className="py-2 text-sm text-muted-foreground">
+          <T>Self-hosted Grafana added.</T>
+        </p>
+      ) : (
+        <WelcomeGrafanaCloudSignIn environmentId={environmentId} name={added.name} />
+      )}
+      {servers.dialog}
+    </WelcomeSection>
+  );
+}
+
+function WelcomeGrafanaCloudSignIn({
+  environmentId,
+  name,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly name: string;
+}) {
+  const [signedIn, setSignedIn] = useState(false);
+  const { begin, dialog } = useEnvironmentMcpSignInDialog(environmentId, name, () =>
+    setSignedIn(true),
+  );
+  const started = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Continue to sign-in mounts this row only after the Cloud server is saved.
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void begin();
+  }, [begin]);
+  return signedIn ? (
+    <p role="status" className="py-2 text-sm text-muted-foreground">
+      <T>Grafana Cloud connected.</T>
+    </p>
+  ) : (
+    <div className="flex flex-wrap items-center justify-between gap-3 py-1">
+      <p className="text-sm text-muted-foreground">
+        <T>Sign in to let your agents use Grafana Cloud.</T>
+      </p>
+      <Button variant="outline" size="xs" onClick={() => void begin()}>
+        <T>Sign in to Grafana Cloud</T>
+      </Button>
+      {dialog}
+    </div>
   );
 }
 
