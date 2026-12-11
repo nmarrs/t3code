@@ -529,7 +529,7 @@ function WelcomeObservabilitySection({
       {added === null ? (
         <div className="flex flex-wrap items-center justify-between gap-3 py-1">
           <p className="text-sm text-muted-foreground">
-            <T>Give your agents access to metrics, logs, and traces.</T>
+            <T>Give agents metrics, logs, and traces.</T>
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <InlineButton tone="muted" disabled={disabled} onClick={() => setSkipped(true)}>
@@ -563,6 +563,13 @@ function WelcomeGrafanaCloudSignIn({
   const { begin, dialog } = useEnvironmentMcpSignInDialog(environmentId, name, () =>
     setSignedIn(true),
   );
+  const started = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Continue to sign-in mounts this row only after the Cloud server is saved.
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void begin();
+  }, [begin]);
   return signedIn ? (
     <p role="status" className="py-2 text-sm text-muted-foreground">
       <T>Grafana Cloud connected.</T>

@@ -29,9 +29,9 @@ Projects, observability tools, and the phone open once one agent is ready. Click
 
 ## Observability tools
 
-Select **Connect observability tools** to add self-hosted Grafana or Grafana Cloud. If MCP gateway
-is off, you can opt in for the environment when you add the server. You can skip this step and
-[connect Grafana later in Tools](./tools.md#connect-grafana).
+Select **Connect observability tools** to connect to a self-hosted Grafana MCP server or sign in
+to Grafana Cloud. If MCP gateway is off, T3 Code asks before enabling it when you save the
+connection. You can skip this step and [connect Grafana later in Tools](./tools.md#connect-grafana).
 
 ## Phone
 

@@ -329,10 +329,12 @@ it("only enables the MCP gateway with explicit consent when the Grafana server i
   await expect
     .element(chooser.getByRole("button", { name: "Grafana Cloud", exact: true }))
     .toBeVisible();
+  await chooser.getByRole("button", { name: "Grafana Cloud", exact: true }).click();
+  await screen.getByRole("button", { name: "Back", exact: true }).click();
   await chooser.getByRole("button", { name: "Self-hosted Grafana", exact: true }).click();
   const server = screen.getByRole("textbox", { name: "MCP server URL", exact: true });
   const optIn = screen.getByRole("checkbox", { name: "Enable MCP gateway for this environment" });
-  const addServer = screen.getByRole("button", { name: "Add server", exact: true });
+  const addServer = screen.getByRole("button", { name: "Add Grafana", exact: true });
   await server.fill("https://mcp.example.com/mcp");
   await expect.element(addServer).toBeDisabled();
   await optIn.click();

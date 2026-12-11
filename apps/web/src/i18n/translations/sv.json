@@ -1,6 +1,12 @@
 {
+  "89a9e7509567c2a7": "Give agents metrics, logs, and traces.",
+  "246f93e0a93683d0": "Use a Grafana MCP server you run.",
+  "c28934e8960be20b": "Sign in with your Grafana Cloud account.",
+  "8edb9f9cc16d0c98": "Sign in in your browser to choose a Grafana Cloud stack.",
+  "867bcb2db04bc518": "Continue to sign-in",
+  "e016db8c0d7c9bb0": "Add Grafana",
+  "02dafe1ec9a9f053": "Advanced settings",
   "57cfe128f88f5b93": "Observability",
-  "6d1d9ba254a2b511": "Give your agents access to metrics, logs, and traces.",
   "10903bf92c4eafac": "Connect observability tools",
   "51e1bfc370635022": "Grafana",
   "63df00e96bb046c8": "Skip for now",
@@ -17591,7 +17597,6 @@
     " ",
     { "t": "a", "i": 1, "c": "Set up the Grafana MCP server" }
   ],
-  "77c66a82f6fcbb09": "After adding the server, sign in to Grafana in your browser.",
   "6c0859dc1af3b156": "Alla agenter får den från T3 Code. Agentens egen konfiguration förblir som den är.",
   "c6441dec648218e1": "Alla agenter i den här miljön får den.",
   "dc634d8a4725cea7": "URL",

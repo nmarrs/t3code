@@ -5,7 +5,7 @@ import {
   type McpServerConfig,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { PlusIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, PlusIcon, XIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
 import { formatEnvironmentQueryError } from "../../state/query";
@@ -13,6 +13,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import {
   Dialog,
   DialogDescription,
@@ -41,7 +42,7 @@ import {
 export type GrafanaDeployment = "oss" | "cloud";
 
 type Mode =
-  | { readonly kind: "add"; readonly grafana?: GrafanaDeployment }
+  | { readonly kind: "add"; readonly grafana?: GrafanaDeployment; readonly fromWelcome?: boolean }
   | { readonly kind: "edit"; readonly name: string; readonly config: McpServerConfig }
   | { readonly kind: "import"; readonly name: string; readonly server: AgentMcpServer };
 
@@ -67,7 +68,12 @@ export function useMcpServerDialog(options: {
   } | null>(null);
   // Never reset, so a save that finishes late can't match a dialog opened after it.
   const sessions = useRef(0);
+  const optionId = useId();
+  const fromWelcome =
+    (session?.mode.kind === "add" || session?.mode.kind === "connect-grafana") &&
+    session.mode.fromWelcome === true;
   const open = (mode: DialogMode) => setSession({ mode, id: ++sessions.current });
+  const chooseGrafana = (grafana: GrafanaDeployment) => open({ kind: "add", grafana, fromWelcome });
   const dialog = (
     <Dialog
       open={session !== null}
@@ -93,18 +99,36 @@ export function useMcpServerDialog(options: {
               )}
             </DialogHeader>
             <DialogPanel>
-              <div className="grid gap-2">
+              <div className="grid gap-3">
                 {session.mode.fromWelcome ? (
                   <h3 className="text-sm font-medium">
                     <T>Grafana</T>
                   </h3>
                 ) : null}
-                <Button variant="outline" onClick={() => open({ kind: "add", grafana: "oss" })}>
-                  <T>Self-hosted Grafana</T>
-                </Button>
-                <Button variant="outline" onClick={() => open({ kind: "add", grafana: "cloud" })}>
-                  <T>Grafana Cloud</T>
-                </Button>
+                <div className="grid gap-1">
+                  <Button
+                    variant="outline"
+                    aria-describedby={`${optionId}-oss`}
+                    onClick={() => chooseGrafana("oss")}
+                  >
+                    <T>Self-hosted Grafana</T>
+                  </Button>
+                  <p id={`${optionId}-oss`} className="text-xs text-muted-foreground">
+                    <T>Use a Grafana MCP server you run.</T>
+                  </p>
+                </div>
+                <div className="grid gap-1">
+                  <Button
+                    variant="outline"
+                    aria-describedby={`${optionId}-cloud`}
+                    onClick={() => chooseGrafana("cloud")}
+                  >
+                    <T>Grafana Cloud</T>
+                  </Button>
+                  <p id={`${optionId}-cloud`} className="text-xs text-muted-foreground">
+                    <T>Sign in with your Grafana Cloud account.</T>
+                  </p>
+                </div>
               </div>
             </DialogPanel>
           </>
@@ -115,6 +139,11 @@ export function useMcpServerDialog(options: {
             environmentId={options.environmentId}
             names={options.names}
             requireGatewayOptIn={options.requireGatewayOptIn === true}
+            onBack={
+              session.mode.kind === "add" && session.mode.grafana !== undefined
+                ? () => open({ kind: "connect-grafana", fromWelcome })
+                : undefined
+            }
             {...(options.onAdded === undefined ? {} : { onAdded: options.onAdded })}
             // A save that finishes after this dialog was replaced leaves the new one open.
             onClose={() => setSession((current) => (current?.id === session.id ? null : current))}
@@ -156,6 +185,7 @@ function McpServerForm({
   names,
   requireGatewayOptIn,
   onAdded,
+  onBack,
   onClose,
 }: {
   readonly mode: Mode;
@@ -167,6 +197,7 @@ function McpServerForm({
     config: McpServerConfig,
     grafana: GrafanaDeployment | undefined,
   ) => void;
+  readonly onBack: (() => void) | undefined;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
@@ -176,6 +207,7 @@ function McpServerForm({
   const signOut = useAtomCommand(serverEnvironment.mcpGatewaySignOut, { reportFailure: false });
   const [draft, setDraft] = useState(() => initialDraft(mode, names));
   const [attempted, setAttempted] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [gatewayOptIn, setGatewayOptIn] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -199,8 +231,15 @@ function McpServerForm({
     });
 
   const submit = async () => {
+    if (!canSave) return;
     setAttempted(true);
-    if (!canSave || draftProblem(draft, taken) !== undefined) return;
+    const invalid = draftProblem(draft, taken);
+    if (invalid !== undefined) {
+      if (grafana === "cloud" || (grafana === "oss" && invalid.field !== "url")) {
+        setAdvancedOpen(true);
+      }
+      return;
+    }
     const name = draft.name.trim();
     const config = configOf(draft, mode.kind === "edit" ? mode.config : undefined);
     setSaving(true);
@@ -239,6 +278,34 @@ function McpServerForm({
   };
 
   const http = draft.kind === "http";
+  const nameField = (
+    <Field label={<T>Name</T>} problem={problem?.field === "name" ? problem : undefined}>
+      <Input
+        value={draft.name}
+        disabled={mode.kind === "edit"}
+        autoComplete="off"
+        spellCheck={false}
+        aria-invalid={problem?.field === "name"}
+        onChange={(event) => update({ name: event.target.value })}
+      />
+    </Field>
+  );
+  const urlField = (
+    <Field
+      label={grafana === "oss" ? <T>MCP server URL</T> : <T>URL</T>}
+      problem={problem?.field === "url" ? problem : undefined}
+    >
+      <Input
+        value={draft.url}
+        inputMode="url"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={grafana === "oss" ? "https://mcp.example.com/mcp" : "https://"}
+        aria-invalid={problem?.field === "url"}
+        onChange={(event) => update({ url: event.target.value })}
+      />
+    </Field>
+  );
   return (
     <>
       <DialogHeader>
@@ -269,7 +336,7 @@ function McpServerForm({
               </a>
             </T>
           ) : grafana === "cloud" ? (
-            <T>After adding the server, sign in to Grafana in your browser.</T>
+            <T>Sign in in your browser to choose a Grafana Cloud stack.</T>
           ) : mode.kind === "import" ? (
             <T>Every agent gets it from T3 Code. The agent's own config stays as it is.</T>
           ) : (
@@ -287,34 +354,7 @@ function McpServerForm({
             void submit();
           }}
         >
-          {askForGateway ? (
-            <div className="grid gap-1.5">
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <Checkbox
-                  checked={gatewayOptIn}
-                  onCheckedChange={setGatewayOptIn}
-                  aria-describedby={`${formId}-gateway`}
-                />
-                <T>Enable MCP gateway for this environment</T>
-              </label>
-              <p id={`${formId}-gateway`} className="text-xs text-muted-foreground">
-                <T>
-                  When you add this server, T3 Code will route agents' HTTP MCP connections in this
-                  environment through the gateway.
-                </T>
-              </p>
-            </div>
-          ) : null}
-          <Field label={<T>Name</T>} problem={problem?.field === "name" ? problem : undefined}>
-            <Input
-              value={draft.name}
-              disabled={mode.kind === "edit"}
-              autoComplete="off"
-              spellCheck={false}
-              aria-invalid={problem?.field === "name"}
-              onChange={(event) => update({ name: event.target.value })}
-            />
-          </Field>
+          {grafana === undefined ? nameField : null}
           {mode.kind === "add" && grafana === undefined ? (
             <ToggleGroup
               aria-label={gt`How T3 Code reaches it`}
@@ -333,20 +373,9 @@ function McpServerForm({
             </ToggleGroup>
           ) : null}
           {http ? (
-            <Field
-              label={grafana === "oss" ? <T>MCP server URL</T> : <T>URL</T>}
-              problem={problem?.field === "url" ? problem : undefined}
-            >
-              <Input
-                value={draft.url}
-                inputMode="url"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={grafana === "oss" ? "https://mcp.example.com/mcp" : "https://"}
-                aria-invalid={problem?.field === "url"}
-                onChange={(event) => update({ url: event.target.value })}
-              />
-            </Field>
+            grafana === "cloud" ? null : (
+              urlField
+            )
           ) : (
             <>
               <Field
@@ -372,147 +401,175 @@ function McpServerForm({
               </Field>
             </>
           )}
-          <div className="grid gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <Label render={<span />}>
-                {http ? <T>Headers</T> : <T>Environment variables</T>}
-              </Label>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => update({ variables: [...draft.variables, newVariableDraft()] })}
-              >
-                <PlusIcon aria-hidden />
-                {http ? <T>Add header</T> : <T>Add variable</T>}
-              </Button>
-            </div>
-            {draft.variables.map((variable) => (
-              <VariableRow
-                key={variable.id}
-                variable={variable}
-                http={http}
-                problem={
-                  problem?.field === "variable" && problem.id === variable.id ? problem : undefined
-                }
-                onChange={(patch) => updateVariable(variable.id, patch)}
-                onRemove={() =>
-                  update({ variables: draft.variables.filter(({ id }) => id !== variable.id) })
-                }
-              />
-            ))}
-            <p className="text-xs text-muted-foreground">
-              <T>
-                Write <code>{"${NAME}"}</code> to read a value from the environment's variables
-                instead of saving it here.
-              </T>
-            </p>
-          </div>
-          {http ? (
-            <div className="grid gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label render={<span />}>
-                  <T>Client registration</T>
-                </Label>
-                <ToggleGroup
-                  aria-label={gt`Client registration`}
-                  value={[draft.oauth.manual ? "manual" : "automatic"]}
-                  onValueChange={(values) => {
-                    const choice = values[0];
-                    if (choice === "automatic" || choice === "manual") {
-                      update({ oauth: { ...draft.oauth, manual: choice === "manual" } });
-                    }
-                  }}
-                >
-                  <ToggleGroupItem value="automatic">
-                    <T>Automatic</T>
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="manual">
-                    <T>Manual</T>
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {draft.oauth.manual ? (
-                  <T>
-                    Use a client you registered with the server, for servers such as Google's that
-                    don't let T3 Code register one.
-                  </T>
-                ) : (
-                  <T>
-                    T3 Code registers a client itself when the server signs in with OAuth and allows
-                    it.
-                  </T>
-                )}
+          {askForGateway ? (
+            <div className="grid gap-1.5">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <Checkbox
+                  checked={gatewayOptIn}
+                  onCheckedChange={setGatewayOptIn}
+                  aria-describedby={`${formId}-gateway`}
+                />
+                <T>Enable MCP gateway for this environment</T>
+              </label>
+              <p id={`${formId}-gateway`} className="text-xs text-muted-foreground">
+                <T>
+                  When you add this server, T3 Code will route agents' HTTP MCP connections in this
+                  environment through the gateway.
+                </T>
               </p>
-              {draft.oauth.manual ? (
-                <>
-                  <Field
-                    label={<T>Client ID</T>}
-                    problem={problem?.field === "clientId" ? problem : undefined}
-                  >
-                    <Input
-                      value={draft.oauth.clientId}
-                      autoComplete="off"
-                      spellCheck={false}
-                      aria-invalid={problem?.field === "clientId"}
-                      onChange={(event) =>
-                        update({ oauth: { ...draft.oauth, clientId: event.target.value } })
-                      }
-                    />
-                  </Field>
-                  <Field label={<T>Client secret</T>}>
-                    <Input
-                      type="password"
-                      value={draft.oauth.clientSecret}
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder={
-                        draft.oauth.secretSaved
-                          ? gt`Saved. Type to replace it.`
-                          : gt`Only if the client has one`
-                      }
-                      onChange={(event) =>
-                        update({ oauth: { ...draft.oauth, clientSecret: event.target.value } })
-                      }
-                    />
-                  </Field>
-                  <Field
-                    label={<T>Issuer, if not the server's own</T>}
-                    problem={problem?.field === "issuer" ? problem : undefined}
-                  >
-                    <Input
-                      value={draft.oauth.issuer}
-                      inputMode="url"
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder="https://"
-                      aria-invalid={problem?.field === "issuer"}
-                      onChange={(event) =>
-                        update({ oauth: { ...draft.oauth, issuer: event.target.value } })
-                      }
-                    />
-                  </Field>
-                  <Field
-                    label={<T>Token endpoint, if not on the issuer's address</T>}
-                    problem={problem?.field === "tokenEndpoint" ? problem : undefined}
-                  >
-                    <Input
-                      value={draft.oauth.tokenEndpoint}
-                      inputMode="url"
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder="https://"
-                      aria-invalid={problem?.field === "tokenEndpoint"}
-                      onChange={(event) =>
-                        update({ oauth: { ...draft.oauth, tokenEndpoint: event.target.value } })
-                      }
-                    />
-                  </Field>
-                </>
-              ) : null}
             </div>
           ) : null}
+          <McpServerOptions
+            collapsible={grafana !== undefined}
+            open={advancedOpen}
+            onOpenChange={setAdvancedOpen}
+          >
+            {grafana !== undefined ? nameField : null}
+            {grafana === "cloud" ? urlField : null}
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label render={<span />}>
+                  {http ? <T>Headers</T> : <T>Environment variables</T>}
+                </Label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => update({ variables: [...draft.variables, newVariableDraft()] })}
+                >
+                  <PlusIcon aria-hidden />
+                  {http ? <T>Add header</T> : <T>Add variable</T>}
+                </Button>
+              </div>
+              {draft.variables.map((variable) => (
+                <VariableRow
+                  key={variable.id}
+                  variable={variable}
+                  http={http}
+                  problem={
+                    problem?.field === "variable" && problem.id === variable.id
+                      ? problem
+                      : undefined
+                  }
+                  onChange={(patch) => updateVariable(variable.id, patch)}
+                  onRemove={() =>
+                    update({ variables: draft.variables.filter(({ id }) => id !== variable.id) })
+                  }
+                />
+              ))}
+              <p className="text-xs text-muted-foreground">
+                <T>
+                  Write <code>{"${NAME}"}</code> to read a value from the environment's variables
+                  instead of saving it here.
+                </T>
+              </p>
+            </div>
+            {http ? (
+              <div className="grid gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label render={<span />}>
+                    <T>Client registration</T>
+                  </Label>
+                  <ToggleGroup
+                    aria-label={gt`Client registration`}
+                    value={[draft.oauth.manual ? "manual" : "automatic"]}
+                    onValueChange={(values) => {
+                      const choice = values[0];
+                      if (choice === "automatic" || choice === "manual") {
+                        update({ oauth: { ...draft.oauth, manual: choice === "manual" } });
+                      }
+                    }}
+                  >
+                    <ToggleGroupItem value="automatic">
+                      <T>Automatic</T>
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="manual">
+                      <T>Manual</T>
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {draft.oauth.manual ? (
+                    <T>
+                      Use a client you registered with the server, for servers such as Google's that
+                      don't let T3 Code register one.
+                    </T>
+                  ) : (
+                    <T>
+                      T3 Code registers a client itself when the server signs in with OAuth and
+                      allows it.
+                    </T>
+                  )}
+                </p>
+                {draft.oauth.manual ? (
+                  <>
+                    <Field
+                      label={<T>Client ID</T>}
+                      problem={problem?.field === "clientId" ? problem : undefined}
+                    >
+                      <Input
+                        value={draft.oauth.clientId}
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-invalid={problem?.field === "clientId"}
+                        onChange={(event) =>
+                          update({ oauth: { ...draft.oauth, clientId: event.target.value } })
+                        }
+                      />
+                    </Field>
+                    <Field label={<T>Client secret</T>}>
+                      <Input
+                        type="password"
+                        value={draft.oauth.clientSecret}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={
+                          draft.oauth.secretSaved
+                            ? gt`Saved. Type to replace it.`
+                            : gt`Only if the client has one`
+                        }
+                        onChange={(event) =>
+                          update({ oauth: { ...draft.oauth, clientSecret: event.target.value } })
+                        }
+                      />
+                    </Field>
+                    <Field
+                      label={<T>Issuer, if not the server's own</T>}
+                      problem={problem?.field === "issuer" ? problem : undefined}
+                    >
+                      <Input
+                        value={draft.oauth.issuer}
+                        inputMode="url"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="https://"
+                        aria-invalid={problem?.field === "issuer"}
+                        onChange={(event) =>
+                          update({ oauth: { ...draft.oauth, issuer: event.target.value } })
+                        }
+                      />
+                    </Field>
+                    <Field
+                      label={<T>Token endpoint, if not on the issuer's address</T>}
+                      problem={problem?.field === "tokenEndpoint" ? problem : undefined}
+                    >
+                      <Input
+                        value={draft.oauth.tokenEndpoint}
+                        inputMode="url"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="https://"
+                        aria-invalid={problem?.field === "tokenEndpoint"}
+                        onChange={(event) =>
+                          update({ oauth: { ...draft.oauth, tokenEndpoint: event.target.value } })
+                        }
+                      />
+                    </Field>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+          </McpServerOptions>
           {mode.kind === "import" && mode.server.dropped.length > 0 ? (
             <p className="text-xs text-muted-foreground">
               {gt`T3 Code doesn't keep these settings: ${{ settings: mode.server.dropped.join(", ") }}.`}
@@ -531,14 +588,52 @@ function McpServerForm({
         </form>
       </DialogPanel>
       <DialogFooter variant="bare">
+        {onBack === undefined ? null : (
+          <Button variant="ghost" onClick={onBack} disabled={saving}>
+            <T>Back</T>
+          </Button>
+        )}
         <Button variant="outline" onClick={onClose}>
           <T>Cancel</T>
         </Button>
         <Button type="submit" form={formId} disabled={!canSave} aria-busy={saving}>
-          {mode.kind === "edit" ? <T>Save</T> : <T>Add server</T>}
+          {mode.kind === "edit" ? (
+            <T>Save</T>
+          ) : grafana === "cloud" ? (
+            <T>Continue to sign-in</T>
+          ) : grafana === "oss" ? (
+            <T>Add Grafana</T>
+          ) : (
+            <T>Add server</T>
+          )}
         </Button>
       </DialogFooter>
     </>
+  );
+}
+
+function McpServerOptions({
+  collapsible,
+  open,
+  onOpenChange,
+  children,
+}: {
+  readonly collapsible: boolean;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly children: React.ReactNode;
+}) {
+  if (!collapsible) return children;
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange}>
+      <CollapsibleTrigger render={<Button type="button" variant="ghost-muted" size="sm" />}>
+        <ChevronDownIcon aria-hidden className={open ? "rotate-180" : undefined} />
+        <T>Advanced settings</T>
+      </CollapsibleTrigger>
+      <CollapsiblePanel>
+        <div className="grid gap-4 py-2">{children}</div>
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }
 
