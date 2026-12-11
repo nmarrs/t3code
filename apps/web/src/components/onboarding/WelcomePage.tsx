@@ -146,13 +146,13 @@ const SCAN_LIMIT_MESSAGE = msg(
 export function WelcomePage({
   environmentId,
   onDone,
-  offerGrafana = false,
+  offerObservability = false,
   reviewProjects = false,
   setupInstanceId,
 }: {
   readonly environmentId: EnvironmentId;
   readonly onDone: (projectRef?: ScopedProjectRef) => void | Promise<void>;
-  readonly offerGrafana?: boolean;
+  readonly offerObservability?: boolean;
   readonly reviewProjects?: boolean;
   // An agent to start setting up on arrival, such as from a chat banner's Set up button.
   readonly setupInstanceId?: ProviderInstanceId | undefined;
@@ -342,8 +342,8 @@ export function WelcomePage({
                 )}
               </div>
             ) : null}
-            {agentReady && offerGrafana ? (
-              <WelcomeGrafanaSection environmentId={environmentId} disabled={isImporting} />
+            {agentReady && offerObservability ? (
+              <WelcomeObservabilitySection environmentId={environmentId} disabled={isImporting} />
             ) : null}
             {projectsOpen && showPhone ? <PhoneSection environmentId={environmentId} /> : null}
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
@@ -485,7 +485,7 @@ function WelcomeSection({
   );
 }
 
-function WelcomeGrafanaSection({
+function WelcomeObservabilitySection({
   environmentId,
   disabled,
 }: {
@@ -525,18 +525,18 @@ function WelcomeGrafanaSection({
   }
 
   return (
-    <WelcomeSection title={gt`Grafana`}>
+    <WelcomeSection title={gt`Observability`}>
       {added === null ? (
         <div className="flex flex-wrap items-center justify-between gap-3 py-1">
           <p className="text-sm text-muted-foreground">
-            <T>Connect self-hosted Grafana or Grafana Cloud to your agents.</T>
+            <T>Give your agents access to metrics, logs, and traces.</T>
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <InlineButton tone="muted" disabled={disabled} onClick={() => setSkipped(true)}>
               <T>Skip for now</T>
             </InlineButton>
-            <Button variant="outline" size="xs" disabled={disabled} onClick={servers.grafana}>
-              <T>Connect Grafana</T>
+            <Button variant="outline" size="xs" disabled={disabled} onClick={servers.observability}>
+              <T>Connect observability tools</T>
             </Button>
           </div>
         </div>

@@ -305,10 +305,14 @@ function signInsStartWith(interactions: Record<string, Partial<ProviderAuthState
   );
 }
 
-async function mountWelcome(offerGrafana = false) {
+async function mountWelcome(offerObservability = false) {
   return render(
     <RegistryContext.Provider value={appAtomRegistry}>
-      <WelcomePage environmentId={primaryId} offerGrafana={offerGrafana} onDone={() => {}} />
+      <WelcomePage
+        environmentId={primaryId}
+        offerObservability={offerObservability}
+        onDone={() => {}}
+      />
     </RegistryContext.Provider>,
   );
 }
@@ -316,9 +320,16 @@ async function mountWelcome(offerGrafana = false) {
 it("only enables the MCP gateway with explicit consent when the Grafana server is saved", async () => {
   setup([agent("codex", "Codex")]);
   await using screen = await mountWelcome(true);
-  const connect = screen.getByRole("button", { name: "Connect Grafana", exact: true });
+  const connect = screen.getByRole("button", { name: "Connect observability tools", exact: true });
+  const chooser = screen.getByRole("dialog", { name: "Connect observability tools", exact: true });
   await connect.click();
-  await screen.getByRole("button", { name: "Self-hosted Grafana", exact: true }).click();
+  await expect
+    .element(chooser.getByRole("heading", { name: "Grafana", exact: true }))
+    .toBeVisible();
+  await expect
+    .element(chooser.getByRole("button", { name: "Grafana Cloud", exact: true }))
+    .toBeVisible();
+  await chooser.getByRole("button", { name: "Self-hosted Grafana", exact: true }).click();
   const server = screen.getByRole("textbox", { name: "MCP server URL", exact: true });
   const optIn = screen.getByRole("checkbox", { name: "Enable MCP gateway for this environment" });
   const addServer = screen.getByRole("button", { name: "Add server", exact: true });
@@ -329,7 +340,7 @@ it("only enables the MCP gateway with explicit consent when the Grafana server i
   expect(state.updateSettings).not.toHaveBeenCalled();
 
   await connect.click();
-  await screen.getByRole("button", { name: "Self-hosted Grafana", exact: true }).click();
+  await chooser.getByRole("button", { name: "Self-hosted Grafana", exact: true }).click();
   await expect.element(optIn).not.toBeChecked();
   await server.fill("https://mcp.example.com/mcp");
   await optIn.click();

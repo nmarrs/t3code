@@ -1,6 +1,8 @@
 {
-  "aac91c0e32aa533e": "Grafana",
-  "74c4efe3ef475532": "Connect self-hosted Grafana or Grafana Cloud to your agents.",
+  "57cfe128f88f5b93": "Observability",
+  "6d1d9ba254a2b511": "Give your agents access to metrics, logs, and traces.",
+  "10903bf92c4eafac": "Connect observability tools",
+  "51e1bfc370635022": "Grafana",
   "63df00e96bb046c8": "Skip for now",
   "0a1f543f77708d2f": "Self-hosted Grafana added.",
   "d6af72eafe746721": "Grafana Cloud connected.",

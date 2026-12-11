@@ -45,7 +45,7 @@ type Mode =
   | { readonly kind: "edit"; readonly name: string; readonly config: McpServerConfig }
   | { readonly kind: "import"; readonly name: string; readonly server: AgentMcpServer };
 
-type DialogMode = Mode | { readonly kind: "connect-grafana" };
+type DialogMode = Mode | { readonly kind: "connect-grafana"; readonly fromWelcome?: boolean };
 
 /** Adding, editing and importing an environment's MCP servers, which every agent there gets. */
 export function useMcpServerDialog(options: {
@@ -80,14 +80,25 @@ export function useMcpServerDialog(options: {
           <>
             <DialogHeader>
               <DialogTitle>
-                <T>Connect Grafana</T>
+                {session.mode.fromWelcome ? (
+                  <T>Connect observability tools</T>
+                ) : (
+                  <T>Connect Grafana</T>
+                )}
               </DialogTitle>
-              <DialogDescription>
-                <T>Choose where your Grafana instance runs.</T>
-              </DialogDescription>
+              {session.mode.fromWelcome ? null : (
+                <DialogDescription>
+                  <T>Choose where your Grafana instance runs.</T>
+                </DialogDescription>
+              )}
             </DialogHeader>
             <DialogPanel>
               <div className="grid gap-2">
+                {session.mode.fromWelcome ? (
+                  <h3 className="text-sm font-medium">
+                    <T>Grafana</T>
+                  </h3>
+                ) : null}
                 <Button variant="outline" onClick={() => open({ kind: "add", grafana: "oss" })}>
                   <T>Self-hosted Grafana</T>
                 </Button>
@@ -115,6 +126,7 @@ export function useMcpServerDialog(options: {
   return {
     add: () => open({ kind: "add" }),
     grafana: () => open({ kind: "connect-grafana" }),
+    observability: () => open({ kind: "connect-grafana", fromWelcome: true }),
     edit: (name: string, config: McpServerConfig) => open({ kind: "edit", name, config }),
     importServer: (server: AgentMcpServer, name: string) => open({ kind: "import", name, server }),
     dialog,

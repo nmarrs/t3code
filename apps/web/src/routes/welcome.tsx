@@ -67,7 +67,7 @@ function WelcomeRouteView() {
         environmentId={environmentId}
         reviewProjects={reviewProjects}
         setupInstanceId={setupForEnvironment}
-        offerGrafana={regularWelcome}
+        offerObservability={regularWelcome}
         onDone={async (projectRef) => {
           setDismissed(true);
           if (projectRef !== undefined) {
