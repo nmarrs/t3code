@@ -221,7 +221,17 @@ function McpServerForm({
         </DialogTitle>
         <DialogDescription>
           {grafana === "oss" ? (
-            <T>Enter the URL of the MCP server you run for Grafana.</T>
+            <T>
+              Use the endpoint of the MCP server you run for Grafana.{" "}
+              <a
+                href="https://grafana.com/docs/grafana/latest/ai-tools/mcp/set-up/"
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-2"
+              >
+                Set up the Grafana MCP server
+              </a>
+            </T>
           ) : grafana === "cloud" ? (
             <T>After adding the server, sign in to Grafana in your browser.</T>
           ) : mode.kind === "import" ? (
@@ -269,13 +279,16 @@ function McpServerForm({
             </ToggleGroup>
           ) : null}
           {http ? (
-            <Field label={<T>URL</T>} problem={problem?.field === "url" ? problem : undefined}>
+            <Field
+              label={grafana === "oss" ? <T>MCP server URL</T> : <T>URL</T>}
+              problem={problem?.field === "url" ? problem : undefined}
+            >
               <Input
                 value={draft.url}
                 inputMode="url"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="https://"
+                placeholder={grafana === "oss" ? "https://mcp.example.com/mcp" : "https://"}
                 aria-invalid={problem?.field === "url"}
                 onChange={(event) => update({ url: event.target.value })}
               />

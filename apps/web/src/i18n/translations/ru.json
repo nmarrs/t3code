@@ -18907,11 +18907,16 @@
   "02e255b9f2599a00": "Grafana Cloud",
   "a957ebf41f5ff366": "Connect self-hosted Grafana",
   "02d11e1b459e6522": "Connect Grafana Cloud",
-  "6e3c54f7a6b31780": "Enter the URL of the MCP server you run for Grafana.",
+  "5b6d8b8756970e52": [
+    "Use the endpoint of the MCP server you run for Grafana.",
+    " ",
+    { "t": "a", "i": 1, "c": "Set up the Grafana MCP server" }
+  ],
   "77c66a82f6fcbb09": "After adding the server, sign in to Grafana in your browser.",
   "6c0859dc1af3b156": "Каждый агент получает его от T3 Code. Собственная конфигурация агента не меняется.",
   "c6441dec648218e1": "Его получает каждый агент в этом окружении.",
   "dc634d8a4725cea7": "URL",
+  "55f3f70780b9a5e3": "MCP server URL",
   "4b38d6d240fa28ea": "Аргументы, по одному в строке",
   "6447d18e36447191": "Заголовки",
   "9cdd790f59a62a8e": "Переменные окружения",
